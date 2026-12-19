@@ -9,8 +9,7 @@ fine-tuning or additional learned weights.
 **Supported models:** SD3 Medium · SD3.5 Medium · FLUX.1-dev ·
 FLUX-de-distill · FLUX.2 [klein] Base 9B · HunyuanVideo-1.5 (T2V / I2V)
 
-[Experiment commands](EXPERIMENTS.md) include paired evaluation, editing, video,
-and an optional SD3 distillation experiment.
+[Experiment commands](EXPERIMENTS.md) include paired evaluation, editing, and video.
 
 ## Installation
 

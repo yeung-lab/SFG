@@ -621,7 +621,6 @@ def main():
     parser.add_argument("--workdir", type=Path, default=Path("outputs/flux1dev_baseline_hps1k"))
     parser.add_argument("--num-images", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--artifact-indices", type=Path)
     parser.add_argument("--steps", type=int, default=28)
     parser.add_argument("--guidance-scale", type=float, default=3.5)
     parser.add_argument("--negative-prompt", type=str, default="")
@@ -745,15 +744,8 @@ def main():
             image.save(tmp_path)
             tmp_path.replace(out_path)
 
-    selected = None
-    if args.artifact_indices:
-        selected = set(map(int, args.artifact_indices.read_text().split()))
-        if len(selected) != 500 or min(selected) < 0 or max(selected) >= args.num_images:
-            raise ValueError("Expected 500 unique indices into the full prompt list")
     pending_indices = []
     for idx in range(rank, args.num_images, world_size):
-        if selected is not None and idx not in selected:
-            continue
         out_path = result_dir / f"{idx:05d}.png"
         if not args.overwrite and valid_png(out_path):
             skipped += 1
@@ -795,10 +787,7 @@ def main():
     barrier()
     if is_main:
         count = len(list(result_dir.glob("*.png")))
-        expected = len(selected) if selected is not None else args.num_images
-        if selected is not None and count != expected:
-            raise ValueError("Use a separate output directory for the artifact set")
-        print(f"[flux-baseline] complete png_count={count}/{expected}", flush=True)
+        print(f"[flux-baseline] complete png_count={count}/{args.num_images}", flush=True)
     cleanup_dist()
 
 

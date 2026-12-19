@@ -24,10 +24,6 @@ IMAGE_PRESETS = {
     "sd35-seg": dict(model="sd35m", method="seg"),
     "sd35-s2": dict(model="sd35m", method="s2"),
     "flux1-paired": dict(model="flux-de-distill", u_x=-.45, omega=7.5, end_step=0),
-    "flux1-artifacts": dict(model="flux-de-distill", u_x=-.45, omega=7.5, end_step=0),
-    "sd3-teacher": dict(model="sd3m", u_x=-.4, omega=8., end_step=0),
-    **{f"isfg-{end}": dict(model="sd35m", method="isfg", u_s=.20, u_x=-.20,
-                          omega=0., end_step=end) for end in (10, 20, 30, 40)},
 }
 
 VIDEO_DEFAULTS = {

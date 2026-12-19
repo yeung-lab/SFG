@@ -33,24 +33,8 @@ controls use `sd35-pag`, `sd35-seg` or `sd35-s2`. For FLUX.1 use
 `--preset flux1-paired --weights models/flux-dev --transformer models/flux-de-distill`.
 Keep prompt order and batching fixed. Output file numbers are flat image indices.
 
-For the iSFG window sweep, use `--preset isfg-10`, `isfg-20`, `isfg-30` or `isfg-40`
-with the HPS prompt list. Use the same preset with `--baseline` for CFG.
-The iSFG noise layout requires an A800 or compatible CUDA grid (e.g. H100).
-For strength sweeps pass `--u-s` and `--u-x` as a signed pair.
 `python evaluation/paired_hps.py base.json guided.json` compares HPSv2.1
 files with `hpsv21` and `per_image` (index, prompt, style, hps), using NumPy.
-
-For artifact review, prepare the official GenEval list with six samples per
-prompt. Use `flux1-artifacts` with that **complete** list for both arms; the
-sampler applies the saved indices. Only send the anonymous files to the judge.
-
-```bash
-python evaluation/artifacts.py prepare outputs/flux-cfg/result outputs/flux-sfg/result blind
-python evaluation/artifacts.py report ratings.json
-```
-
-The ratings JSON maps each anonymous filename to an integer severity
-(0 none, 1 minor, 2 moderate, higher values more severe).
 
 ## FLUX.2 [klein] Base 9B
 
@@ -94,20 +78,8 @@ python evaluation/report_vbench_semantic.py --constants VBench/scripts/constant.
   --result cfg=cfg.json --result sfg=sfg.json --baseline cfg --output video-report.json
 ```
 
-## SD3 Medium distillation
-
-```bash
-torchrun --standalone --nproc_per_node=8 train_sd3_lora.py --model models/sd3m \
-  --image-root coco/val2014 --annotations coco/annotations/captions_val2014.json --output-dir outputs/lora
-python run_image.py --model sd3m --adapter outputs/lora/step-6000 --weights models/sd3m \
-  --prompt-file prompts.txt --output outputs/student
-```
-
-Use `--preset sd3-teacher` instead of `--model sd3m --adapter ...` for the
-teacher. Add `--baseline` to the teacher command for the unmodified model.
-
 ## Local checks
 
 Run `python -m unittest discover -s tests` for the packaging checks.
-Run `python tests/check_sd3.py` and `python tests/check_flux2.py` in their
-respective environments for CPU model tests. These do not compute benchmark scores.
+Run `python tests/check_flux2.py` in the FLUX.2 environment for CPU model tests.
+These checks do not compute benchmark scores.
