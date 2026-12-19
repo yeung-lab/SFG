@@ -36,18 +36,15 @@ class ReleaseTests(unittest.TestCase):
 
     def test_paired_protocol(self):
         from evaluation.paired_geneval import compare
-        prompts = set()
-        for split, count in (("dev", 300), ("eval", 578)):
-            source = ROOT / "evaluation" / f"{split}_metadata.jsonl"
-            rows = [json.loads(x) for x in source.read_text().splitlines()]
-            self.assertEqual(len(rows), count)
-            names = {r["prompt"] for r in rows}
-            self.assertFalse(names & prompts)
-            prompts.update(names)
+        source = ROOT / "evaluation" / "eval_metadata.jsonl"
+        rows = [json.loads(x) for x in source.read_text().splitlines()]
+        self.assertEqual(len(rows), 578)
+        self.assertEqual(len({r["prompt"] for r in rows}), 578)
         base = {(0, i): (rows[0]["tag"], rows[0]["prompt"], bool(i)) for i in range(2)}
         changed = {k: (t, p, not val) for k, (t, p, val) in base.items()}
         out = compare(base, changed, rows[:1], 2)["overall"]
         self.assertEqual((out["rescued"], out["disrupted"], out["net"]), (1, 1, 0))
+        self.assertEqual((out["rescue"], out["disruption"]), (1.0, 1.0))
         with self.assertRaises(ValueError):
             compare(base, {}, rows[:1], 2)
 

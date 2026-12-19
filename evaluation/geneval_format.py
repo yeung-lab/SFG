@@ -41,11 +41,6 @@ def image_path_for_index(img_dir, index):
     raise FileNotFoundError(f"missing flat PNG for index {index} in {img_dir}")
 
 
-def sanitize_metric_tag(value):
-    value = str(value).strip().lower().replace("-", "_").replace(" ", "_")
-    return "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in value).strip("_") or "unknown"
-
-
 def prepare_prompts(args):
     rows = load_jsonl(args.metadata_jsonl)
     if args.limit_prompts:
@@ -59,7 +54,6 @@ def prepare_prompts(args):
     output_map.parent.mkdir(parents=True, exist_ok=True)
 
     entries = []
-    align_rows = []
     with output_prompts.open("w", encoding="utf-8") as prompt_handle:
         for prompt_index, metadata in enumerate(rows):
             prompt = str(metadata["prompt"]).strip()
@@ -75,16 +69,6 @@ def prepare_prompts(args):
                         "metadata": metadata,
                     }
                 )
-                tag = sanitize_metric_tag(metadata.get("tag", "unknown"))
-                align_rows.append(
-                    {
-                        "index": flat_index,
-                        "prompt": prompt,
-                        "style": tag,
-                        "category": tag,
-                        "metric": "hps",
-                    }
-                )
 
     map_data = {
         "metadata_jsonl": str(Path(args.metadata_jsonl).resolve()),
@@ -95,12 +79,6 @@ def prepare_prompts(args):
     }
     with output_map.open("w", encoding="utf-8") as map_handle:
         json.dump(map_data, map_handle, indent=2)
-
-    if args.output_align_metadata:
-        output_align_metadata = Path(args.output_align_metadata)
-        output_align_metadata.parent.mkdir(parents=True, exist_ok=True)
-        with output_align_metadata.open("w", encoding="utf-8") as align_handle:
-            json.dump(align_rows, align_handle, indent=2)
 
     print(
         "GENEVAL_PREPARED "
@@ -167,7 +145,6 @@ def main():
     prepare.add_argument("--metadata-jsonl", required=True)
     prepare.add_argument("--output-prompts", required=True)
     prepare.add_argument("--output-map", required=True)
-    prepare.add_argument("--output-align-metadata", default="")
     prepare.add_argument("--samples-per-prompt", type=int, default=4)
     prepare.add_argument("--limit-prompts", type=int, default=0)
     prepare.set_defaults(func=prepare_prompts)

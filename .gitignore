@@ -41,7 +41,6 @@ dist/
 *.jpeg
 *.webp
 *.jsonl
-!/evaluation/dev_metadata.jsonl
 !/evaluation/eval_metadata.jsonl
 *.log
 *.zip

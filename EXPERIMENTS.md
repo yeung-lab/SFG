@@ -6,7 +6,11 @@ paths. The samplers accept `--print-config` without loading weights. Use separat
 output directories for each run. Model downloads, benchmark scorers and judge
 ratings are not bundled.
 
-## SD3.5 and FLUX.1
+## SD3.5 and FLUX.1: failure rescue and success disruption
+
+Generate two images for each of the 578 GenEval-template prompts. This set
+is separate from the official GenEval benchmark. Keep prompt order, seeds
+and batching fixed across methods. Compare each method to its own model's CFG.
 
 ```bash
 python evaluation/geneval_format.py prepare-prompts --metadata-jsonl evaluation/eval_metadata.jsonl \
@@ -26,15 +30,13 @@ on each formatted directory. Pair its JSONL outputs:
 python evaluation/paired_geneval.py cfg.jsonl sfg.jsonl
 ```
 
-The provided dev/eval files are independent GenEval-template sets, not the
-official benchmark. Replace `eval` with `dev` for development and pass
-`--metadata evaluation/dev_metadata.jsonl` to the pairing script. The SD3.5
-controls use `sd35-pag`, `sd35-seg` or `sd35-s2`. For FLUX.1 use
+For the SD3.5 controls, use `sd35-pag`, `sd35-seg` or `sd35-s2`. For FLUX.1 use
 `--preset flux1-paired --weights models/flux-dev --transformer models/flux-de-distill`.
-Keep prompt order and batching fixed. Output file numbers are flat image indices.
+Run FLUX.1 with and without `--baseline` in separate output directories.
 
-`python evaluation/paired_hps.py base.json guided.json` compares HPSv2.1
-files with `hpsv21` and `per_image` (index, prompt, style, hps), using NumPy.
+Rescue is the fraction of CFG failures that become successes. Disruption is
+the fraction of CFG successes that become failures. Net gain counts rescues
+minus disruptions, not the difference between the two rates.
 
 ## FLUX.2 [klein] Base 9B
 
