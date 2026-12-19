@@ -1,29 +1,14 @@
 """Prompt-scoped FLUX.2 SFG for text-to-image and single-reference editing."""
 from contextlib import contextmanager
-import math
 import torch
-import torch.nn.functional as F
 from diffusers.models.transformers.transformer_flux2 import (
     Flux2AttnProcessor, Flux2ParallelSelfAttnProcessor, _get_qkv_projections,
     apply_rotary_emb, dispatch_attention_fn,
 )
 
 
-def spatial_dc(x):
-    """Project image values onto the radial band [0, 1) cycles/image."""
-    b, n, h, d = x.shape
-    side = math.isqrt(n)
-    if side * side != n:
-        raise ValueError("The frequency diagnostic requires a square image grid")
-    g = x.float().reshape(b, side, side, h * d)
-    f = torch.fft.fftfreq(side, d=1.0 / side, device=x.device)
-    mask = (torch.sqrt(f[:, None] ** 2 + f[None, :] ** 2) < 1).float()
-    spectrum = torch.fft.fft2(g, dim=(1, 2)) * mask[None, :, :, None]
-    return torch.fft.ifft2(spectrum, dim=(1, 2)).real.reshape_as(x).to(x.dtype)
-
-
 def bridge_attention(query, key, value, text_len, u_s, u_x, mask=None,
-                     backend=None, parallel_config=None, text_rows=None, image_cols=None, dc_only=False):
+                     backend=None, parallel_config=None, text_rows=None, image_cols=None):
     """Preserve the original all-key softmax normalizer; scale cross-value messages.
 
     u_s scales image-query/text-value by 1-u_s;
@@ -45,7 +30,7 @@ def bridge_attention(query, key, value, text_len, u_s, u_x, mask=None,
         if delta == 0:
             continue
         source = torch.zeros_like(value)
-        source[:, vs:ve] = spatial_dc(value[:, vs:ve]) if dc_only and vs == text_len else value[:, vs:ve]
+        source[:, vs:ve] = value[:, vs:ve]
         if image_cols is not None and vs == text_len:  # [edit] u_x: only the selected image values (generated / reference)
             source[:, vs:ve] *= image_cols[:, :, None, None].to(source.dtype)
         if text_rows is not None and vs == 0:  # u_s: only the selected text values
@@ -64,7 +49,6 @@ class Flux2SFGProcessor(Flux2AttnProcessor):
         self.u_s, self.u_x = u_s, u_x
         self.text_rows = None
         self.image_cols = None  # [edit]
-        self.dc_only = False
         self._attention_backend = original._attention_backend
         self._parallel_config = original._parallel_config
 
@@ -82,8 +66,7 @@ class Flux2SFGProcessor(Flux2AttnProcessor):
             k = apply_rotary_emb(k, image_rotary_emb, sequence_dim=1)
         nt = encoder_hidden_states.shape[1]
         out = bridge_attention(q, k, v, nt, self.u_s, self.u_x, attention_mask,
-                               self._attention_backend, self._parallel_config, self.text_rows, self.image_cols,
-                               self.dc_only)
+                               self._attention_backend, self._parallel_config, self.text_rows, self.image_cols)
         out = out.flatten(2, 3).to(q.dtype)
         text, image = out.split_with_sizes([nt, out.shape[1]-nt], dim=1)
         return attn.to_out[1](attn.to_out[0](image)), attn.to_add_out(text)
@@ -132,16 +115,6 @@ def flat_residual_ops(residual, reference, tau=999.0, orthogonal=False, eps=1e-6
     return r.reshape_as(residual).to(residual.dtype)
 
 
-def lowpass_tokens(r, factor):
-    """Low-pass (B, H*W, C) image tokens on their square row-major grid."""
-    b, n, c = r.shape
-    side = math.isqrt(n)
-    assert side * side == n and side % factor == 0, (n, factor)
-    g = r.float().reshape(b, side, side, c).permute(0, 3, 1, 2)
-    low = F.interpolate(F.avg_pool2d(g, factor), size=(side, side), mode='bilinear', align_corners=False)
-    return low.permute(0, 2, 3, 1).reshape(b, n, c).to(r.dtype)
-
-
 def prompt_token_mask(pipe, prompt, max_sequence_length=512, part='content'):
     """Real-token mask (B, L) exactly as Flux2KleinPipeline._get_qwen3_prompt_embeds tokenizes the prompt.
 
@@ -168,8 +141,8 @@ def prompt_token_mask(pipe, prompt, max_sequence_length=512, part='content'):
 
 
 def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_layers=(),
-                start_step=0, end_step=None, normclip_tau=999.0, residual='raw', lowpass=0, text_scope='all',
-                phases=None, image_source='all', dc_only=False):
+                start_step=0, end_step=None, normclip_tau=999.0, residual='raw', text_scope='all',
+                phases=None, image_source='all'):
     """Keep native true CFG and scheduler; add omega*(conditional-perturbed).
 
     Returning t + omega/cfg*(t-p) on the conditional call makes native CFG
@@ -182,7 +155,6 @@ def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_l
     original_forward, original_context = model.forward, model.cache_context
     dual = range(len(model.transformer_blocks)) if dual_layers is None else dual_layers
     assert residual in ('raw', 'orthogonal') and (residual == 'raw' or float(normclip_tau) >= 999.0)
-    assert int(lowpass) >= 0 and (int(lowpass) == 0 or residual == 'raw')
     assert text_scope in ('all', 'content', 'pad', 'prompt', 'template'), text_scope
     assert image_source in ('all', 'gen', 'ref'), image_source  # [edit] which image values feed the u_x message
     if phases is not None:
@@ -222,8 +194,6 @@ def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_l
             return original_encode(prompt, *args, **kwargs)
         pipe.encode_prompt = encode_prompt
     targets = [model.transformer_blocks[i].attn for i in dual]
-    if dc_only and (single_layers or image_source != 'all'):
-        raise ValueError("DC diagnostic is for the dual-stream text-to-image path")
     targets += [model.single_transformer_blocks[i].attn for i in single_layers]
     originals = [attn.processor for attn in targets]
     replacements = [Flux2SFGProcessor(p, u_s, u_x) for p in originals[:len(dual)]]
@@ -287,7 +257,6 @@ def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_l
                 processor.text_rows = rows
                 if hasattr(processor, 'image_cols'):
                     processor.image_cols = cols
-                    processor.dc_only = dc_only
                 processor.u_s, processor.u_x = us, ux
                 attn.set_processor(processor)
             # Separate namespace if a cache backend is enabled later.
@@ -305,8 +274,6 @@ def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_l
         acc = state['residual_ratio'].setdefault(step, [0.0, 0])
         acc[0] += float(ratio)
         acc[1] += 1
-        if int(lowpass):
-            r = lowpass_tokens(r, int(lowpass))
         if float(normclip_tau) < 999.0:
             r = flat_residual_ops(r, clean[0], tau=normclip_tau)
         # With CFG the native combination u + cfg*(c' - u) then yields + omega*r; without CFG
@@ -316,6 +283,6 @@ def install_sfg(pipe, u_s=0.35, u_x=-0.45, omega=7.5, dual_layers=None, single_l
     model.cache_context, model.forward = cache_context, forward
     print(f'SFG_INSTALLED dual_blocks={list(dual)} single_blocks={list(single_layers)} '
           f'uS={u_s} uX={u_x} omega={omega} steps=[{start_step},{end_step}) '
-          f'normclip_tau={normclip_tau} residual={residual} lowpass={lowpass} text_scope={text_scope} '
+          f'normclip_tau={normclip_tau} residual={residual} text_scope={text_scope} '
           f'phases={phases} image_source={image_source}', flush=True)
     return state

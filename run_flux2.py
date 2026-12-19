@@ -10,7 +10,6 @@ PRESETS = {
     "cfg": dict(cfg=4., omega=0., u_x=0.),
     "cfg-sfg": dict(cfg=4., omega=28., u_x=-1.),
     "sfg": dict(cfg=1., omega=30., u_x=-1.25),
-    "cfg-sfg-dc": dict(cfg=4., omega=28., u_x=-1., dc_only=True),
     "edit-cfg": dict(cfg=4., omega=0., u_x=0.),
     "edit-sfg": dict(cfg=4., omega=12., u_x=-1.25, dual_layers=[0, 1, 2, 3]),
     "cfg-pag": dict(cfg=4., method="pag", scale=3.),
@@ -27,7 +26,7 @@ def config_for(preset, multiplier=1.):
         if multiplier != 1:
             raise ValueError("The multiplier sweep is for PAG, SEG and S2")
         cfg.update(u_s=0., text_scope="prompt", single_layers=[], start_step=0, end_step=None,
-                   normclip_tau=999., residual="raw", lowpass=0)
+                   normclip_tau=999., residual="raw")
         cfg.setdefault("dual_layers", list(range(8)))
     return cfg
 
@@ -52,18 +51,15 @@ def main():
     p.add_argument("--prompt-file", type=Path, help="One prompt per line, without repeats for GenEval2")
     p.add_argument("--items", type=Path, help="GEdit items_en.jsonl; image paths relative to this file")
     p.add_argument("--geneval2", action="store_true", help="Sample zero: seed 42+2*i, even output names")
-    p.add_argument("--localization", action="store_true", help="64 paired GenEval2 prompts: 2:258:4")
     p.add_argument("--print-config", action="store_true")
     args = p.parse_args()
     cfg = config_for(args.preset, args.multiplier)
     editing = args.preset.startswith("edit-")
-    if args.localization and args.preset not in ("cfg-sfg", "cfg-sfg-dc"):
-        p.error("Use cfg-sfg or cfg-sfg-dc for the paired diagnostic")
-    stride = 2 if args.geneval2 or args.localization else 1
+    stride = 2 if args.geneval2 else 1
     if editing and stride != 1:
         p.error("GenEval2 is not an editing benchmark")
     if args.print_config:
-        print(json.dumps(dict(**cfg, seed=42, stride=stride, localization=args.localization), indent=2))
+        print(json.dumps(dict(**cfg, seed=42, stride=stride), indent=2))
         return
     if not args.weights or not args.output:
         p.error("Provide --weights and a fresh --output directory")
@@ -91,7 +87,7 @@ def main():
     world = int(os.environ.get("WORLD_SIZE", 1))
     device = torch.device("cuda", int(os.environ.get("LOCAL_RANK", 0)))
     torch.cuda.set_device(device)
-    indices = range(2, 258, 4) if args.localization else range(len(items))
+    indices = range(len(items))
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
     paths = [(i, output / f"{i*stride:05d}.png") for i in indices[rank::world]]
@@ -109,7 +105,7 @@ def main():
     expected = steps if cfg.get("omega") or cfg.get("scale") else 0
     if rank == 0:
         (output / "run_config.json").write_text(json.dumps(
-            dict(preset=args.preset, seed=42, stride=stride, localization=args.localization, **cfg), indent=2))
+            dict(preset=args.preset, seed=42, stride=stride, **cfg), indent=2))
     for i, path in paths:
         seed = 42 + stride*i
         if "set_seed" in state:

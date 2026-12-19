@@ -45,10 +45,9 @@ python run_flux2.py --weights models/FLUX.2-klein-base-9B --preset cfg-sfg \
 ```
 
 Use the 800 GenEval2 prompts once each in order; score sample zero (even file
-indices). For the matched frequency diagnostic, add `--localization` to both
-`cfg-sfg` and `cfg-sfg-dc`. Other presets: `cfg`, `sfg`, `cfg-pag`, `cfg-seg`,
-`cfg-s2`. Omit `--geneval2` for HPSv2.1 or T2I-CompBench (one prompt per line,
-eight equally weighted categories for the latter).
+indices). Other presets: `cfg`, `sfg`, `cfg-pag`, `cfg-seg`, `cfg-s2`.
+Omit `--geneval2` for HPSv2.1 or T2I-CompBench (one prompt per line, eight
+equally weighted categories for the latter).
 
 For editing, extract the GEdit-Bench Arrow shards with PyArrow and Pillow;
 use `edit-cfg` for the matched control. Run the judge in the

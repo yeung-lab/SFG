@@ -26,13 +26,6 @@ scaled[:, :, :4, 4:] *= 1.45
 expected = (scaled @ v.transpose(1, 2)).transpose(1, 2)
 torch.testing.assert_close(bridge_attention(q, k, v, 4, .35, -.45), expected)
 
-# The retained DC component of a square grid is its spatial mean per head.
-dc = torch.zeros_like(v)
-dc[:, 2:] = v[:, 2:].mean(dim=1, keepdim=True)
-expected_dc = base.clone()
-expected_dc[:, :2] += (weights[:, :, :2] @ dc.transpose(1, 2)).transpose(1, 2)
-torch.testing.assert_close(bridge_attention(q, k, v, 2, 0., -1., dc_only=True), expected_dc)
-
 attn = Flux2Attention(query_dim=16, heads=2, dim_head=8, added_kv_proj_dim=16)
 native = Flux2AttnProcessor()
 x, text = torch.randn(2, 7, 16), torch.randn(2, 4, 16)
@@ -189,26 +182,7 @@ with torch.no_grad():
         out = model.forward(x, encoder_hidden_states=text, return_dict=False)[0]
     torch.testing.assert_close(out, t + 14.0 * (t - p), atol=2e-5, rtol=2e-5)
     assert state['perturbed_calls'] == 1 and state['unconditional_calls'] == 0
-# Low-pass residual: constant fields pass, the 2x2 checkerboard is removed, CFG algebra holds.
-from image.flux2_sfg import lowpass_tokens
-const = torch.ones(2, 64, 3)
-torch.testing.assert_close(lowpass_tokens(const, 4), const)
-hh, ww = torch.meshgrid(torch.arange(8), torch.arange(8), indexing='ij')
-checker = ((hh + ww) % 2 * 2 - 1).float().reshape(1, 64, 1).repeat(2, 1, 3)
-assert lowpass_tokens(checker, 2).abs().max() < 1e-6
-with torch.no_grad():
-    model = TinyTransformer([attn])
-    pipe = fake_pipe(model)
-    x9, text9 = torch.randn(2, 16, 16), torch.randn(2, 4, 16)
-    t = model.forward(x9, text9)[0]
-    u = model.forward(x9, text9 * 0)[0]
-    p = x9 + Flux2SFGProcessor(native, .35, -.45)(attn, x9, text9)[0]
-    state = install_sfg(pipe, omega=5.0, lowpass=2)
-    with model.cache_context('cond'):
-        c2 = model.forward(x9, encoder_hidden_states=text9, return_dict=False)[0]
-    with model.cache_context('uncond'):
-        u2 = model.forward(x9, encoder_hidden_states=text9 * 0, return_dict=False)[0]
-    torch.testing.assert_close(u2 + 4 * (c2 - u2), u + 4 * (t - u) + 5.0 * lowpass_tokens(t - p, 2), atol=2e-5, rtol=2e-5)
+
 # Round 5 text_scope: restrict the bridge scaling to a subset of text positions.
 # (a) all-ones rows == original (bit-identical); (b) explicit weight construction for a row subset:
 #     u_x scales only the selected text-query rows, u_s only the selected text-value columns.
@@ -331,4 +305,4 @@ with torch.no_grad():
     assert st3['perturbed_calls'] == 4
 print('PASS: exact cross-message scaling (dual and single); zero-SFG native/RoPE equivalence; '
       'CFG algebra; unconditional isolation; step window; layer subsets; omega=0 identity; '
-      'norm clip; orthogonal residual; CFG-off SFG-only; low-pass residual; text_scope (all/content/pad/prompt/template); phases')
+      'norm clip; orthogonal residual; CFG-off SFG-only; text_scope (all/content/pad/prompt/template); phases')
