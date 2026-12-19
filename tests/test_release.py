@@ -25,7 +25,7 @@ def cli(script, *arguments):
 class ReleaseTests(unittest.TestCase):
     def test_python_syntax(self):
         paths = list(ROOT.glob("*.py"))
-        for directory in ("image", "video", "tests"):
+        for directory in ("image", "video", "tests", "evaluation"):
             paths.extend((ROOT / directory).rglob("*.py"))
         self.assertGreaterEqual(len(paths), 53)
         for path in paths:
@@ -33,6 +33,41 @@ class ReleaseTests(unittest.TestCase):
                 source = path.read_bytes()
                 ast.parse(source, filename=str(path))
                 compile(source, str(path), "exec")
+
+    def test_paired_protocol(self):
+        from evaluation.paired_geneval import compare
+        prompts = set()
+        for split, count in (("dev", 300), ("eval", 578)):
+            source = ROOT / "evaluation" / f"{split}_metadata.jsonl"
+            rows = [json.loads(x) for x in source.read_text().splitlines()]
+            self.assertEqual(len(rows), count)
+            names = {r["prompt"] for r in rows}
+            self.assertFalse(names & prompts)
+            prompts.update(names)
+        base = {(0, i): (rows[0]["tag"], rows[0]["prompt"], bool(i)) for i in range(2)}
+        changed = {k: (t, p, not val) for k, (t, p, val) in base.items()}
+        out = compare(base, changed, rows[:1], 2)["overall"]
+        self.assertEqual((out["rescued"], out["disrupted"], out["net"]), (1, 1, 0))
+        with self.assertRaises(ValueError):
+            compare(base, {}, rows[:1], 2)
+
+    def test_experiment_presets(self):
+        from run_flux2 import PRESETS, config_for
+        for name in PRESETS:
+            self.assertEqual(config_for(name)["steps"], 25)
+        self.assertEqual(config_for("sfg")["cfg"], 1)
+        self.assertEqual(config_for("edit-sfg")["dual_layers"], list(range(4)))
+        for end in (10, 20, 30, 40):
+            cfg = json.loads(cli("run_image.py", "--preset", f"isfg-{end}", "--print-config"))
+            self.assertEqual((cfg["steps"], cfg["end_step"]), (40, end))
+        teacher = json.loads(cli("run_image.py", "--preset", "sd3-teacher", "--print-config"))
+        opts = sd3_sfg_options(teacher, "all")
+        self.assertEqual(opts["bridge_direction"], "text_to_image")
+        self.assertEqual(opts["sfg_strength_u"], teacher["u_x"])
+        for flags in ([], ["--baseline"]):
+            video = json.loads(cli("run_video.py", "--semantic6", *flags, "--print-config"))
+            self.assertEqual(video["condition_scope"], "all" if flags else "prompt")
+            self.assertEqual(video["active_steps"], 0 if flags else 7)
 
     def test_image_defaults(self):
         self.assertEqual(len(IMAGE_DEFAULTS), 4)

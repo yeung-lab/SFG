@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=VIDEO_DEFAULTS, default="t2v")
+    parser.add_argument("--semantic6", action="store_true", help="VBench semantic T2V preset")
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--output", type=Path, default=Path("outputs/videos"))
@@ -33,6 +34,11 @@ def main() -> None:
         parser.add_argument(f"--{key}", type=float)
     args = parser.parse_args()
     config = dict(VIDEO_DEFAULTS[args.task])
+    if args.semantic6:
+        if args.task != "t2v" or args.image_root:
+            parser.error("--semantic6 is for text-to-video only")
+        config.update(steps=25, guidance=6., u_s=.25, u_x=-.25, omega=16.,
+                      active_steps=7, condition_scope="all" if args.baseline else "prompt")
     for key in config:
         if getattr(args, key, None) is not None:
             config[key] = getattr(args, key)
@@ -44,13 +50,19 @@ def main() -> None:
     if args.weights is None or args.manifest is None:
         parser.error("--weights and --manifest are required for generation")
     sampler = ROOT / "video/generation/hunyuan_video_generate_manifest.py"
-    argv = [str(sampler), "--task", "i2v" if args.task.startswith("i2v") else "t2v",
-            "--model-path", str(args.weights.resolve()), "--manifest", str(args.manifest.resolve()),
+    if args.semantic6:
+        sampler = sampler.with_name("hunyuan_video_generate_manifest_ext.py")
+        flags = ["--bg-bridge-drop-u", str(config["u_s"]), "--rbg-bridge-drop-u", str(config["u_x"]),
+                 "--rbg-omega", str(config["omega"]), "--rbg-layers", "all",
+                 "--rbg-text-scope", config["condition_scope"]]
+    else:
+        flags = ["--task", "i2v" if args.task.startswith("i2v") else "t2v",
+                 "--sfg-s-u", str(config["u_s"]), "--sfg-x-u", str(config["u_x"]),
+                 "--sfg_x-omega", str(config["omega"]), "--sfg_x-condition-scope", config["condition_scope"]]
+    argv = [str(sampler), *flags, "--model-path", str(args.weights.resolve()), "--manifest", str(args.manifest.resolve()),
             "--output-dir", str(args.output.resolve()), "--method", f"{args.task}_{'baseline' if args.baseline else 'sfg'}",
             "--guidance-scale", str(config["guidance"]), "--num-inference-steps", str(config["steps"]),
-            "--sfg-s-u", str(config["u_s"]), "--sfg-x-u", str(config["u_x"]),
-            "--sfg_x-omega", str(config["omega"]), "--bridge-active-steps", str(config["active_steps"]),
-            "--sfg_x-condition-scope", config["condition_scope"], "--parallel-mode", "data",
+            "--bridge-active-steps", str(config["active_steps"]), "--parallel-mode", "data",
             "--flow-shift", "5", "--video-length", "121", "--fps", "24", "--aspect-ratio", "16:9"]
     if args.image_root:
         argv += ["--image-root", str(args.image_root.resolve())]

@@ -7,14 +7,17 @@ fine-tuning or additional learned weights.
 **Paper:** [Images Talk Back: Guiding MMDiTs by Suppressing Image-to-Text Feedback](https://arxiv.org/abs/2610.13941)
 
 **Supported models:** SD3 Medium · SD3.5 Medium · FLUX.1-dev ·
-FLUX-de-distill · HunyuanVideo-1.5 (T2V / I2V)
+FLUX-de-distill · FLUX.2 [klein] Base 9B · HunyuanVideo-1.5 (T2V / I2V)
+
+[Experiment commands](EXPERIMENTS.md) include paired evaluation, editing, video,
+and an optional SD3 distillation experiment.
 
 ## Installation
 
 Use Python 3.10+ and a CUDA GPU.
 
 ```bash
-git clone https://github.com/yyc1215lll-creator/SFG.git
+git clone https://github.com/yeung-lab/SFG.git
 cd SFG
 
 python -m venv .venv

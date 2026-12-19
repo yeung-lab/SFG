@@ -1,0 +1,11 @@
+# Python 3.11; use a separate environment from requirements-image.txt.
+torch==2.7.1
+torchvision==0.22.1
+diffusers @ git+https://github.com/huggingface/diffusers.git@0c7d56d6f4ea28c684d563cfae96fa375e0a6d4c
+transformers==5.20.2
+peft==0.18.0
+accelerate==1.1.1
+safetensors==0.8.0
+huggingface-hub==2.4.0
+tokenizers==0.23.3
+Pillow
