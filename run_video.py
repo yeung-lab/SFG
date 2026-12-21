@@ -56,7 +56,7 @@ def main() -> None:
                  "--rbg-omega", str(config["omega"]), "--rbg-layers", "all",
                  "--rbg-text-scope", config["condition_scope"]]
     else:
-        flags = ["--task", "i2v" if args.task.startswith("i2v") else "t2v",
+        flags = ["--task", args.task,
                  "--sfg-s-u", str(config["u_s"]), "--sfg-x-u", str(config["u_x"]),
                  "--sfg_x-omega", str(config["omega"]), "--sfg_x-condition-scope", config["condition_scope"]]
     argv = [str(sampler), *flags, "--model-path", str(args.weights.resolve()), "--manifest", str(args.manifest.resolve()),

@@ -200,17 +200,13 @@ def _direct_split_bridge_attention(
     *,
     sfg_s_bridge_delta: float,
     sfg_x_bridge_delta: float,
-    condition_scope: str = "joint_encoder",
-    vision_tokens: int | None = None,
 ) -> tuple[torch.Tensor, str]:
     """Evaluate the modified joint attention without a delta recomputation.
 
     Video and encoder queries share the original full key set and therefore
     the original softmax normalization.  They use different value tensors so
-    only the requested cross-modal value slice is scaled.  ``joint_encoder``
-    preserves the historical two-query-partition operator.  ``text_only``
-    splits the I2V encoder queries at the leading vision-token boundary so no
-    attention edge involving those reference-image semantic tokens is scaled.
+    only the requested cross-modal value slice is scaled. In I2V the encoder
+    contains both reference-image and prompt tokens.
     """
 
     image_query, text_query = q
@@ -229,45 +225,13 @@ def _direct_split_bridge_attention(
             )
         text_mask_bool = text_mask.to(device=text_query.device, dtype=torch.bool)
 
-    condition_scope = str(condition_scope).strip().lower()
-    if condition_scope not in {"joint_encoder", "text_only"}:
-        raise ValueError(f"unsupported SFGS/SFGX condition scope: {condition_scope!r}")
-    if condition_scope == "text_only":
-        if vision_tokens is None:
-            raise ValueError("text_only SFG requires the I2V vision-token boundary")
-        vision_tokens = int(vision_tokens)
-        if not 1 <= vision_tokens < text_len:
-            raise ValueError(
-                "text_only SFG requires 1 <= vision_tokens < encoder length; "
-                f"vision={vision_tokens}, encoder={text_len}"
-            )
-        if not bool(torch.all(text_mask_bool[:, :vision_tokens]).item()):
-            raise ValueError(
-                "text_only SFG requires fully-valid leading reference-image tokens"
-            )
-        if not bool(torch.all(text_mask_bool[:, vision_tokens:].any(dim=1)).item()):
-            raise ValueError("text_only SFG requires at least one valid prompt token")
-
     image_mask = torch.ones(
         (batch_size, image_key.shape[1]), device=image_query.device, dtype=torch.bool
     )
     key_mask = torch.cat((image_mask, text_mask_bool), dim=1)
     key_all = torch.cat((image_key, text_key), dim=1)
 
-    if condition_scope == "joint_encoder":
-        # Historical/full SFG: I2V image-semantic and prompt values are one
-        # joint encoder condition and receive the same SFGS multiplier.
-        sfg_s_text_value = text_value * (1.0 + float(sfg_s_bridge_delta))
-    else:
-        # Text-only SFG: preserve the first ``vision_tokens`` values exactly;
-        # only the following prompt-value slice is scaled for video queries.
-        sfg_s_text_value = torch.cat(
-            (
-                text_value[:, :vision_tokens],
-                text_value[:, vision_tokens:] * (1.0 + float(sfg_s_bridge_delta)),
-            ),
-            dim=1,
-        )
+    sfg_s_text_value = text_value * (1.0 + float(sfg_s_bridge_delta))
     image_query_value = torch.cat((image_value, sfg_s_text_value), dim=1)
     image_output, image_backend = _value_slice_attention(
         image_query,
@@ -283,46 +247,21 @@ def _direct_split_bridge_attention(
         if sfg_x_bridge_delta
         else image_value
     )
-    if condition_scope == "joint_encoder":
-        text_query_value = torch.cat((sfg_x_image_value, text_value), dim=1)
-        text_output, text_backend = _value_slice_attention(
-            text_query,
-            key_all,
-            text_query_value,
-            text_mask_bool,
-            key_mask,
-        )
-        text_backends = (text_backend,)
-    else:
-        # Reference-image semantic queries use the clean value tensor.  Prompt
-        # queries alone see scaled video values.  The three query partitions
-        # still add up to one full joint-attention query sequence.
-        clean_value = torch.cat((image_value, text_value), dim=1)
-        vision_output, vision_backend = _value_slice_attention(
-            text_query[:, :vision_tokens],
-            key_all,
-            clean_value,
-            text_mask_bool[:, :vision_tokens],
-            key_mask,
-        )
-        prompt_query_value = torch.cat((sfg_x_image_value, text_value), dim=1)
-        prompt_output, prompt_backend = _value_slice_attention(
-            text_query[:, vision_tokens:],
-            key_all,
-            prompt_query_value,
-            text_mask_bool[:, vision_tokens:],
-            key_mask,
-        )
-        text_output = torch.cat((vision_output, prompt_output), dim=1)
-        text_backends = (vision_backend, prompt_backend)
-    if any(backend != image_backend for backend in text_backends):
+    text_query_value = torch.cat((sfg_x_image_value, text_value), dim=1)
+    text_output, text_backend = _value_slice_attention(
+        text_query,
+        key_all,
+        text_query_value,
+        text_mask_bool,
+        key_mask,
+    )
+    if text_backend != image_backend:
         raise RuntimeError(
             "SFGS/SFGX direct attention backend mismatch: "
-            f"video={image_backend}, encoder={text_backends}"
+            f"video={image_backend}, encoder={text_backend}"
         )
     attended = torch.cat((image_output, text_output), dim=1)
-    backend_suffix = "direct_split" if condition_scope == "joint_encoder" else "direct_split_text_only"
-    return attended.reshape(batch_size, attended.shape[1], -1), f"{image_backend}_{backend_suffix}"
+    return attended.reshape(batch_size, attended.shape[1], -1), f"{image_backend}_direct_split"
 
 
 class HunyuanExplicitSFG:
@@ -360,12 +299,8 @@ class HunyuanExplicitSFG:
         if expected_task != "i2v" and expected_vision_tokens is not None:
             raise ValueError("expected_vision_tokens is only valid for expected_task='i2v'")
         condition_scope = str(condition_scope).strip().lower()
-        if condition_scope not in {"joint_encoder", "text_only"}:
-            raise ValueError(
-                "condition_scope must be one of: joint_encoder, text_only"
-            )
-        if condition_scope == "text_only" and expected_task != "i2v":
-            raise ValueError("text_only SFG is only defined for expected_task='i2v'")
+        if condition_scope != "joint_encoder":
+            raise ValueError("SFG requires the joint encoder condition")
         if not 0.0 <= sfg_s_u <= 1.0:
             raise ValueError(
                 "explicit SFGS requires sfg_s_u in [0, 1]; "
@@ -506,15 +441,9 @@ class HunyuanExplicitSFG:
         if direction == "text_to_image":
             # Full attention weights, but only image values, isolate
             # A_text<-image V_image for text-query targets.
-            if self.config.condition_scope == "text_only":
-                vision_tokens = int(self.config.expected_vision_tokens or 0)
-                target_query = text_query[:, vision_tokens:]
-                target_mask = text_mask_bool[:, vision_tokens:]
-                target_len = text_len - vision_tokens
-            else:
-                target_query = text_query
-                target_mask = text_mask_bool
-                target_len = text_len
+            target_query = text_query
+            target_mask = text_mask_bool
+            target_len = text_len
             source_value = torch.cat(
                 (image_value, torch.zeros_like(text_value)), dim=1
             )
@@ -524,19 +453,8 @@ class HunyuanExplicitSFG:
             target_query = image_query
             target_mask = image_mask
             target_len = image_query.shape[1]
-            if self.config.condition_scope == "text_only":
-                vision_tokens = int(self.config.expected_vision_tokens or 0)
-                text_source_value = torch.cat(
-                    (
-                        torch.zeros_like(text_value[:, :vision_tokens]),
-                        text_value[:, vision_tokens:],
-                    ),
-                    dim=1,
-                )
-            else:
-                text_source_value = text_value
             source_value = torch.cat(
-                (torch.zeros_like(image_value), text_source_value), dim=1
+                (torch.zeros_like(image_value), text_value), dim=1
             )
         else:
             raise ValueError(f"unsupported bridge direction: {direction}")
@@ -603,14 +521,6 @@ class HunyuanExplicitSFG:
                 .min()
                 .item()
             )
-            if (
-                self.config.condition_scope == "text_only"
-                and self.observed_valid_prompt_tokens < 1
-            ):
-                raise RuntimeError(
-                    "I2V text-only SFG requires at least one valid prompt token "
-                    "after the reference-image semantic segment"
-                )
             self._joint_attention_layout_validated = True
         if (
             intervention_active
@@ -630,8 +540,6 @@ class HunyuanExplicitSFG:
                 kwargs.get("text_mask"),
                 sfg_s_bridge_delta=self.config.sfg_s_bridge_delta,
                 sfg_x_bridge_delta=self.config.sfg_x_bridge_delta,
-                condition_scope=self.config.condition_scope,
-                vision_tokens=self.config.expected_vision_tokens,
             )
             expected_sequence = int(img_q_len) + q[1].shape[1]
             if attended.shape[1] != expected_sequence:
@@ -684,9 +592,6 @@ class HunyuanExplicitSFG:
                 direction="text_to_image",
             )
             text_output = attended[:, int(img_q_len) :]
-            if self.config.condition_scope == "text_only":
-                vision_tokens = int(self.config.expected_vision_tokens or 0)
-                text_output = text_output[:, vision_tokens:]
             if text_output.shape != contribution.shape:
                 raise RuntimeError(
                     "SFGX bridge contribution/output mismatch: "
@@ -806,19 +711,6 @@ class HunyuanExplicitSFG:
             "observed_valid_prompt_tokens": self.observed_valid_prompt_tokens,
             "joint_attention_layout_validated": self._joint_attention_layout_validated,
             "condition_attention_layout_validated": self._joint_attention_layout_validated,
-            "vision_attention_scaling_excluded": (
-                self.config.condition_scope == "text_only"
-            ),
-            "unscaled_leading_encoder_tokens": (
-                self.config.expected_vision_tokens
-                if self.config.condition_scope == "text_only"
-                else 0
-            ),
-            "scaled_encoder_token_start": (
-                self.config.expected_vision_tokens
-                if self.config.condition_scope == "text_only"
-                else 0
-            ),
         }
 
 

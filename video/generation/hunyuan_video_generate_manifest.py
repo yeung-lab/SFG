@@ -348,13 +348,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--sfg_x-condition-scope",
-        choices=("joint_encoder", "text_only"),
+        choices=("joint_encoder",),
         default="joint_encoder",
-        help=(
-            "joint_encoder preserves full I2V SFG over image-semantic+prompt "
-            "encoder tokens; text_only scales only video<->prompt-text edges "
-            "and leaves the leading image-semantic tokens unscaled"
-        ),
+        help="Apply the same SFG scaling to reference-image and prompt tokens.",
     )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--resume", action="store_true")
@@ -398,12 +394,6 @@ def main() -> None:
             raise ValueError(
                 "--bridge-active-steps must be in [1, num_inference_steps]"
             )
-        if args.sfg_x_condition_scope == "text_only" and args.task != "i2v":
-            raise ValueError("--sfg_x-condition-scope text_only is only valid for I2V")
-    elif args.sfg_x_condition_scope != "joint_encoder":
-        raise ValueError(
-            "--sfg_x-condition-scope is meaningful only when SFGS/SFGX is enabled"
-        )
 
     cfg_zero_init_enabled = args.guidance_variant == "cfg_zero_init"
     cfg_zero_star_enabled = args.guidance_variant == "cfg_zero_star"
@@ -812,17 +802,7 @@ def main() -> None:
         "joint_condition_definition": (
             "reference-image semantic tokens and prompt tokens receive identical "
             "SFGS/SFGX value scaling"
-            if sfg_x_enabled
-            and args.task == "i2v"
-            and args.sfg_x_condition_scope == "joint_encoder"
-            else None
-        ),
-        "text_only_condition_definition": (
-            "only video<->prompt-text value bridges are scaled; the leading "
-            "reference-image semantic tokens remain outside attention scaling"
-            if sfg_x_enabled
-            and args.task == "i2v"
-            and args.sfg_x_condition_scope == "text_only"
+            if sfg_x_enabled and args.task == "i2v"
             else None
         ),
         "vision_num_semantic_tokens": (
@@ -1264,21 +1244,6 @@ def main() -> None:
                 raise RuntimeError(
                     f"unexpected I2V SFG condition scope: {runtime_sfg_x['condition_scope']}"
                 )
-            if args.sfg_x_condition_scope == "text_only":
-                if not bool(runtime_sfg_x["vision_attention_scaling_excluded"]):
-                    raise RuntimeError(
-                        "I2V text-only SFG did not exclude image-semantic tokens"
-                    )
-                if int(runtime_sfg_x["unscaled_leading_encoder_tokens"] or -1) != (
-                    vision_num_semantic_tokens
-                ):
-                    raise RuntimeError(
-                        "I2V text-only SFG has the wrong unscaled token boundary"
-                    )
-                if int(runtime_sfg_x["observed_valid_prompt_tokens"] or 0) < 1:
-                    raise RuntimeError(
-                        "I2V text-only SFG did not observe a valid prompt segment"
-                    )
 
     if runtime_cfg_zero_init is not None:
         expected_zeroed_calls = completed * args.zero_init_steps

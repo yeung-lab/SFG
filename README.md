@@ -113,11 +113,6 @@ python prepare_video_manifest.py \
 torchrun --standalone --nproc_per_node=1 run_video.py --task i2v \
   --weights /path/to/HunyuanVideo-1.5 \
   --manifest i2v.jsonl --output outputs/i2v
-
-# Image-to-video with text-only guidance
-torchrun --standalone --nproc_per_node=1 run_video.py --task i2v-text \
-  --weights /path/to/HunyuanVideo-1.5 \
-  --manifest i2v.jsonl --output outputs/i2v-text
 ```
 
 Use `--offloading` to enable model offloading or `--resume` to resume a run.

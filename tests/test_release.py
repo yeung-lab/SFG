@@ -72,7 +72,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result, expected)
 
     def test_video_defaults(self):
-        self.assertEqual(len(VIDEO_DEFAULTS), 3)
+        self.assertEqual(set(VIDEO_DEFAULTS), {"t2v", "i2v"})
         for task, expected in VIDEO_DEFAULTS.items():
             with self.subTest(task=task):
                 result = json.loads(cli("run_video.py", "--task", task, "--print-config"))
@@ -141,7 +141,6 @@ class ReleaseTests(unittest.TestCase):
         video_values = {
             "t2v": (25, 1.0, 0.25, -0.25, 4.0, 7, "joint_encoder"),
             "i2v": (25, 1.0, 0.40, -0.40, 6.0, 7, "joint_encoder"),
-            "i2v-text": (25, 1.0, 0.20, -0.20, 3.0, 7, "text_only"),
         }
         keys = ("steps", "guidance", "u_s", "u_x", "omega", "active_steps", "condition_scope")
         for task, expected in video_values.items():
