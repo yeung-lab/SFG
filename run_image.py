@@ -116,6 +116,7 @@ def main() -> None:
     import torch
     import torch.distributed as dist
     sys.path.insert(0, str(ROOT / "image/sd3"))
+    from initial_noise import initial_latents
     from latent_sd35 import SD35M
 
     rank, world = int(os.environ.get("RANK", 0)), int(os.environ.get("WORLD_SIZE", 1))
@@ -145,10 +146,14 @@ def main() -> None:
                 torch.cuda.manual_seed(batch_seed)
                 np.random.seed(batch_seed)
             extra = {} if args.baseline else sd3_sfg_options(config, args.layers)
+            generators = [torch.Generator(device=device).manual_seed(args.seed+i) for i in batch]
+            if args.model == "sd35m":
+                scale = solver.pipe.vae_scale_factor
+                shape = (solver.pipe.transformer.config.in_channels, args.height // scale, args.width // scale)
+                extra["latents"] = initial_latents(shape, generators, device, torch.bfloat16)
             images = solver.sample(prompt=[[args.negative_prompt] * len(batch), [prompts[i] for i in batch]],
                                    cfg_guidance=config["guidance"], target_size=(args.height, args.width),
-                                   generator=[torch.Generator(device=device).manual_seed(args.seed+i) for i in batch],
-                                   **extra)
+                                   generator=generators, **extra)
             for index, image in zip(batch, images):
                 target = destination / f"{index:05d}.png"
                 if target.exists():

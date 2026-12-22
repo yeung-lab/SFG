@@ -71,6 +71,25 @@ class ReleaseTests(unittest.TestCase):
                 self.assertFalse(result.pop("baseline"))
                 self.assertEqual(result, expected)
 
+    def test_sd35_noise_layout(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("requires torch")
+        from unittest.mock import patch
+        from image.sd3.initial_noise import initial_latents
+
+        shape = (16, 128, 128)
+        props = SimpleNamespace(multi_processor_count=170, max_threads_per_multi_processor=1536)
+        seeds = [42, 50]
+        generators = [torch.Generator().manual_seed(seed) for seed in seeds]
+        with patch.object(torch.cuda, "get_device_properties", return_value=props):
+            batch = initial_latents(shape, generators, "cpu", torch.bfloat16)
+        for seed, sample in zip(seeds, batch):
+            draw = torch.randn(2 * 261120, generator=torch.Generator().manual_seed(seed), dtype=torch.bfloat16)
+            expected = torch.cat((draw[:221184], draw[261120:261120 + 40960]))
+            self.assertTrue(torch.equal(sample.flatten(), expected))
+
     def test_video_defaults(self):
         self.assertEqual(set(VIDEO_DEFAULTS), {"t2v", "i2v"})
         for task, expected in VIDEO_DEFAULTS.items():
@@ -131,7 +150,7 @@ class ReleaseTests(unittest.TestCase):
     def test_default_parameter_values(self):
         image_values = {
             "sd3m": (40, 1.0, 0.0, -0.50, 12.0, 1, 13),
-            "sd35m": (40, 7.5, 0.25, -0.25, 3.5, 1, 10),
+            "sd35m": (40, 7.5, 0.25, -0.25, 3.5, 1, 20),
             "flux-dev": (28, 1.0, 0.35, -0.35, 14.0, 1, 0),
             "flux-de-distill": (28, 3.5, 0.35, -0.40, 6.0, 1, 6),
         }

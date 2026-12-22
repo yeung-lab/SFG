@@ -3462,7 +3462,7 @@ class SD35M:
             prompt_embeds.dtype,
             device,
             generator,
-            None,
+            kwargs.get("latents"),
         )
         target_modules = self._sfg_target_modules(bridge_layers)
 
@@ -3831,7 +3831,7 @@ class SD35M:
             prompt_embeds.dtype,
             device,
             generator,
-            None,
+            kwargs.get("latents"),
         )
         candidates = self._s2_candidate_block_indices(
             len(pipe.transformer.transformer_blocks),
@@ -4328,7 +4328,7 @@ class SD35M:
             prompt_embeds.dtype,
             device,
             generator,
-            None,
+            kwargs.get("latents"),
         )
 
         saved_processors = self._set_pag_attn_processor(
@@ -4442,7 +4442,7 @@ class SD35M:
             prompt_embeds.dtype,
             device,
             generator,
-            None,
+            kwargs.get("latents"),
         )
 
         saved_processors = self._set_seg_attn_processor(
@@ -4743,6 +4743,7 @@ class SD35M:
             guidance_scale=float(cfg_guidance),
             pag_scale=0.0,
             generator=generator,
+            latents=kwargs.get("latents"),
         )
         return output.images
 
