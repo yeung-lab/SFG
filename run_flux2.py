@@ -7,11 +7,11 @@ from pathlib import Path
 # One conditional pass per step, plus one unconditional pass if CFG > 1
 # and one auxiliary pass if the perturbation is active.
 PRESETS = {
-    "cfg": dict(cfg=4., omega=0., u_x=0.),
-    "cfg-sfg": dict(cfg=4., omega=28., u_x=-1.),
     "sfg": dict(cfg=1., omega=30., u_x=-1.25),
-    "edit-cfg": dict(cfg=4., omega=0., u_x=0.),
+    "cfg-sfg": dict(cfg=4., omega=28., u_x=-1.),
     "edit-sfg": dict(cfg=4., omega=12., u_x=-1.25, dual_layers=[0, 1, 2, 3]),
+    "cfg": dict(cfg=4., omega=0., u_x=0.),
+    "edit-cfg": dict(cfg=4., omega=0., u_x=0.),
     "cfg-pag": dict(cfg=4., method="pag", scale=3.),
     "cfg-seg": dict(cfg=4., method="seg", scale=3.),
     "cfg-s2": dict(cfg=4., method="s2", scale=.25),
@@ -45,7 +45,8 @@ def install(pipe, settings):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--weights", type=Path)
-    p.add_argument("--preset", choices=PRESETS, required=True)
+    p.add_argument("--preset", choices=PRESETS, required=True,
+                   help="Generation: sfg (SFG alone) or cfg-sfg (CFG + SFG). Editing: edit-sfg.")
     p.add_argument("--multiplier", type=float, choices=[.25, .5, 1, 1.5, 2], default=1.)
     p.add_argument("--output", type=Path)
     p.add_argument("--prompt-file", type=Path, help="One prompt per line, without repeats for GenEval2")

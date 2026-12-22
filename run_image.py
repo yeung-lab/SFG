@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate images with SFG using model-specific default parameters."""
+"""Generate FLUX.1 or SD3 images with SFG. For FLUX.2 use run_flux2.py."""
 from __future__ import annotations
 
 import argparse
@@ -42,7 +42,8 @@ def sd3_sfg_options(config, layers):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--model", choices=IMAGE_DEFAULTS, default="sd35m")
+    source.add_argument("--model", choices=IMAGE_DEFAULTS, default="sd35m",
+                        help="FLUX.1: flux-dev or flux-de-distill. Default if omitted: sd35m.")
     source.add_argument("--preset", choices=IMAGE_PRESETS)
     parser.add_argument("--weights", type=Path, help="Local complete Diffusers model directory")
     parser.add_argument("--transformer", type=Path, help="Required de-distilled transformer directory")

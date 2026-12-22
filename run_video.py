@@ -18,8 +18,10 @@ ROOT = Path(__file__).resolve().parent
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", choices=VIDEO_DEFAULTS, default="t2v")
-    parser.add_argument("--semantic6", action="store_true", help="VBench semantic T2V preset")
+    parser.add_argument("--task", choices=VIDEO_DEFAULTS, default="t2v",
+                        help="Text to video (t2v, default) or image to video (i2v).")
+    parser.add_argument("--semantic6", action="store_true",
+                        help="VBench Semantic-6: T2V with CFG 6 and prompt-only SFG. See EXPERIMENTS.md.")
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--output", type=Path, default=Path("outputs/videos"))
