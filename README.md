@@ -38,10 +38,10 @@ fine-tuning the model or adding learned parameters.
   on HPSv2.1 and GenEval. The paired experiments also include PAG, SEG
   and S²-Guidance.
 
-For FLUX.1 and SD3.5 Medium, the [paired analysis](EXPERIMENTS.md#paired-rescue-and-disruption)
-counts both CFG failures that guidance corrects and CFG successes that it
-disrupts. It uses 578 additional GenEval-style prompts with two seeds each,
-separate from the standard GenEval evaluation.
+The [paired analysis](EXPERIMENTS.md#paired-rescue-and-disruption) in this
+release covers SD3.5 Medium only. It counts CFG failures that guidance
+corrects and CFG successes that it disrupts, using 578 additional GenEval-style
+prompts with two seeds each, separate from the standard GenEval evaluation.
 
 ### Video generation with HunyuanVideo-1.5
 

@@ -90,7 +90,6 @@ python run_image.py --model flux-de-distill --weights models/flux-dev \
 
 FLUX.1 writes images to `OUTPUT/result/`. Use `--batch-size 1` to reduce memory usage.
 For a matched control, add `--baseline` and change the output directory.
-The [paired experiment](#paired-rescue-and-disruption) uses its own preset.
 
 ## Text to video
 
@@ -163,9 +162,11 @@ Each GPU loads a complete model and processes independent samples.
 
 ## Paired rescue and disruption
 
-Generate two images for each of the 578 GenEval-template prompts. This set
-is separate from the official GenEval benchmark. Keep prompt order, seeds
-and batching fixed across methods. Compare each method to its own model's CFG.
+This release includes the SD3.5 Medium paired experiment only. The
+`sd35-paired` preset applies SFG during steps 1–20 of 40, with CFG 7.5
+throughout. Generate two images for each of the 578 GenEval-template prompts.
+This set is separate from the official GenEval benchmark. Keep prompt order,
+seeds and batching fixed across methods and compare each method to CFG.
 
 ```bash
 python evaluation/geneval_format.py prepare-prompts --metadata-jsonl evaluation/eval_metadata.jsonl \
@@ -185,9 +186,7 @@ on each formatted directory. Pair its JSONL outputs:
 python evaluation/paired_geneval.py cfg.jsonl sfg.jsonl
 ```
 
-For the SD3.5 controls, use `sd35-pag`, `sd35-seg` or `sd35-s2`. For FLUX.1 use
-`--preset flux1-paired --weights models/flux-dev --transformer models/flux-de-distill`.
-Run FLUX.1 with and without `--baseline` in separate output directories.
+For the other SD3.5 controls, use `sd35-pag`, `sd35-seg` or `sd35-s2`.
 
 Rescue is the fraction of CFG failures that become successes. Disruption is
 the fraction of CFG successes that become failures. Net gain counts rescues

@@ -54,9 +54,11 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(config_for(name)["steps"], 25)
         self.assertEqual(config_for("sfg")["cfg"], 1)
         self.assertEqual(config_for("edit-sfg")["dual_layers"], list(range(4)))
-        for name in ("sd35-paired", "sd35-pag", "sd35-seg", "sd35-s2", "flux1-paired"):
+        for name in ("sd35-paired", "sd35-pag", "sd35-seg", "sd35-s2"):
             cfg = json.loads(cli("run_image.py", "--preset", name, "--print-config"))
-            self.assertEqual(cfg["model"], "flux-de-distill" if name.startswith("flux") else "sd35m")
+            self.assertEqual(cfg["model"], "sd35m")
+            if name == "sd35-paired":
+                self.assertEqual((cfg["steps"], cfg["start_step"], cfg["end_step"]), (40, 1, 20))
         for flags in ([], ["--baseline"]):
             video = json.loads(cli("run_video.py", "--semantic6", *flags, "--print-config"))
             self.assertEqual(video["condition_scope"], "all" if flags else "prompt")

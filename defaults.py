@@ -23,7 +23,6 @@ IMAGE_PRESETS = {
     "sd35-pag": dict(model="sd35m", method="pag"),
     "sd35-seg": dict(model="sd35m", method="seg"),
     "sd35-s2": dict(model="sd35m", method="s2"),
-    "flux1-paired": dict(model="flux-de-distill", u_x=-.45, omega=7.5, end_step=0),
 }
 
 VIDEO_DEFAULTS = {
