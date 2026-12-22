@@ -20,15 +20,48 @@ fine-tuning the model or adding learned parameters.
 
 ## Evaluation
 
-- **Image generation.** The [FLUX.2 experiments](EXPERIMENTS.md#flux2) cover
-  GenEval2, HPSv2.1 and T2I-CompBench. Guidance comparisons include PAG, SEG
+### Image generation and editing
+
+- **[FLUX.2 generation](EXPERIMENTS.md#flux2).** Compare SFG alone, CFG and
+  CFG + SFG on GenEval2, HPSv2.1 and T2I-CompBench. Additional guidance
+  presets include PAG, SEG and S²-Guidance.
+- **[FLUX.2 editing](EXPERIMENTS.md#image-editing).** GEdit-Bench-EN measures
+  how well an edit follows the instruction, preserves unrelated content
+  and maintains perceptual quality.
+- **[FLUX.1](EXPERIMENTS.md#flux1).** Compare generation with and without SFG
+  using matched prompts and seeds. GenEval and T2I-CompBench assess prompt
+  alignment; HPSv2.1 measures predicted human preference.
+- **[SD3 Medium](EXPERIMENTS.md#sd3-and-sd35).** Evaluate SFG without CFG
+  on GenEval and T2I-CompBench, including object counts, spatial relations
+  and attribute binding.
+- **[SD3.5 Medium](EXPERIMENTS.md#sd3-and-sd35).** Compare CFG with CFG + SFG
+  on HPSv2.1 and GenEval. The paired experiments also include PAG, SEG
   and S²-Guidance.
-- **Failure rescue and success disruption.** The [paired analysis](EXPERIMENTS.md#paired-rescue-and-disruption)
-  measures how often guidance corrects a CFG failure or disrupts a CFG success
-  on SD3.5 Medium and FLUX.1, using the same prompts and seeds.
-- **Text–video alignment.** The [VBench Semantic-6 evaluation](EXPERIMENTS.md#vbench-semantic-6)
-  measures object class, multiple objects, human action, color, spatial
-  relationships and overall consistency.
+
+For FLUX.1 and SD3.5 Medium, the [paired analysis](EXPERIMENTS.md#paired-rescue-and-disruption)
+counts both CFG failures that guidance corrects and CFG successes that it
+disrupts. It uses 578 additional GenEval-style prompts with two seeds each,
+separate from the standard GenEval evaluation.
+
+### Video generation with HunyuanVideo-1.5
+
+- **[Text to video (T2V)](EXPERIMENTS.md#text-to-video).** Evaluate visual
+  quality and temporal consistency with VBench, including subject and
+  background consistency, flicker, motion smoothness and dynamic degree.
+- **[Text–video alignment](EXPERIMENTS.md#vbench-semantic-6).** The separate
+  VBench Semantic-6 preset compares CFG with CFG + SFG on object class,
+  multiple objects, human action, color, spatial relationships and overall
+  consistency. The public manifest contains 523 prompts, including 260
+  held out from configuration selection.
+- **[Image to video (I2V)](EXPERIMENTS.md#image-to-video).** Apply SFG jointly
+  to the reference image and prompt. VBench-I2V assesses how well generated
+  videos preserve the subject and background of the reference image,
+  alongside motion and visual quality.
+
+The repository provides samplers, [paired GenEval analysis](evaluation/paired_geneval.py),
+a [GEdit-Bench judge interface](evaluation/gedit_judge.py) and
+[VBench score aggregation](evaluation/report_vbench_semantic.py).
+Benchmark datasets and external scorers are installed separately.
 
 ## Getting started
 
