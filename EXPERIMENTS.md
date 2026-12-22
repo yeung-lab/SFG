@@ -1,14 +1,51 @@
 # Experiment commands
 
-Run from the repository root. Use the image and video environments in [README](README.md)
-and a separate Python 3.11 environment for FLUX.2. Supply local model and benchmark
-paths. The samplers accept `--print-config` without loading weights. Use separate
-output directories for each run. Model downloads, benchmark scorers and judge
-ratings are not bundled.
+Run the commands from the repository root. Use a fresh output directory for
+each run. Supply model weights, benchmark data and external scorers separately.
+All sampling entry points accept `--print-config` without loading weights.
+
+## Installation
+
+Use a CUDA GPU and a separate Python environment for each model family.
+
+```bash
+git clone https://github.com/yeung-lab/SFG.git
+cd SFG
+
+# FLUX.2 [klein] Base 9B
+python3.11 -m venv .venv-flux2
+source .venv-flux2/bin/activate
+python -m pip install -r requirements-flux2.txt
+```
+
+For FLUX.1, SD3 or SD3.5, install `requirements-image.txt` in a separate
+Python 3.10+ environment. For HunyuanVideo-1.5, in a fresh video environment:
+
+```bash
+pip install -r video/third_party/HunyuanVideo-1.5/requirements.txt
+pip install flash-attn==2.8.3 --no-build-isolation
+```
+
+Install a PyTorch build compatible with your CUDA environment before installing
+FlashAttention.
+
+## Prepare model weights
+
+Set `--weights` to a local checkpoint directory. Image models use the
+Diffusers directory layout. For HunyuanVideo-1.5, follow the
+[upstream setup](https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5)
+and select the Base weights for the task (`480p_t2v` or `480p_i2v`).
 
 ## FLUX.2
 
-Use the undistilled [klein] Base 9B checkpoint. Compare SFG alone with CFG + SFG:
+Use the undistilled [klein] Base 9B checkpoint. For a quick example:
+
+```bash
+python run_flux2.py --preset sfg --weights models/FLUX.2-klein-base-9B \
+  --prompt-file examples/prompts.txt --output outputs/klein-example
+```
+
+FLUX.2 writes images directly to `OUTPUT/`. To compare SFG alone with CFG + SFG on GenEval2:
 
 ```bash
 python run_flux2.py --weights models/FLUX.2-klein-base-9B --preset sfg \
@@ -21,6 +58,8 @@ Use the 800 GenEval2 prompts once each in order; score sample zero (even file
 indices). Other presets: `cfg`, `cfg-pag`, `cfg-seg`, `cfg-s2`.
 Omit `--geneval2` for HPSv2.1 or T2I-CompBench (one prompt per line, eight
 equally weighted categories for the latter).
+
+## Image editing
 
 For editing, extract the GEdit-Bench Arrow shards with PyArrow and Pillow;
 use `edit-cfg` for the matched control. Run the judge in the
@@ -37,8 +76,9 @@ GEDIT_DIR=Step1X-Edit/GEdit-Bench JUDGE_WEIGHTS=models/Qwen2.5-VL-72B-Instruct \
 
 ## FLUX.1
 
-Use the same prompts and seed order for each comparison. The de-distilled
-variant loads a second transformer from a separate directory.
+Keep prompts and seeds fixed across methods. For the second command,
+pass the separate transformer directory (`guidance_embeds=false`) via
+`--transformer`. See the [sampler](image/flux_dedistill.py) for the checkpoint identifier.
 
 ```bash
 python run_image.py --model flux-dev --weights models/flux-dev \
@@ -48,6 +88,7 @@ python run_image.py --model flux-de-distill --weights models/flux-dev \
   --output outputs/flux-de-distill
 ```
 
+FLUX.1 writes images to `OUTPUT/result/`. Use `--batch-size 1` to reduce memory usage.
 For a matched control, add `--baseline` and change the output directory.
 The [paired experiment](#paired-rescue-and-disruption) uses its own preset.
 
@@ -89,6 +130,36 @@ normalized six-dimension aggregate, not a full VBench Total score.
 python evaluation/report_vbench_semantic.py --constants VBench/scripts/constant.py \
   --result cfg=cfg.json --result sfg=sfg.json --baseline cfg --output video-report.json
 ```
+
+## SD3 and SD3.5
+
+```bash
+python run_image.py --model sd35m --weights models/sd35m \
+  --prompt-file examples/prompts.txt --output outputs/sd35m
+python run_image.py --model sd3m --weights /path/to/SD3-medium \
+  --prompt-file examples/prompts.txt --output outputs/sd3m
+```
+
+## Image to video
+
+```bash
+python prepare_video_manifest.py \
+  --prompt 'The subject slowly turns its head.' \
+  --reference-image /path/to/reference.png --output i2v.jsonl
+
+torchrun --standalone --nproc_per_node=1 run_video.py --task i2v \
+  --weights models/HunyuanVideo-1.5 \
+  --manifest i2v.jsonl --output outputs/i2v
+```
+
+Use `--offloading` to enable model offloading or `--resume` to resume a run.
+
+## Multi-GPU generation
+
+For image generation, replace `python` with
+`torchrun --standalone --nproc_per_node=8`.
+For video generation, set `--nproc_per_node=8` with a multi-row manifest.
+Each GPU loads a complete model and processes independent samples.
 
 ## Paired rescue and disruption
 

@@ -1,3 +1,10 @@
+"""FLUX.1 sampler with a separately loaded transformer.
+
+The reference configuration uses black-forest-labs/FLUX.1-dev for
+--weights and InstantX/flux-dev-de-distill-diffusers for --transformer
+in run_image.py. Both arguments take local directories.
+"""
+
 import argparse
 import importlib.util
 import inspect
