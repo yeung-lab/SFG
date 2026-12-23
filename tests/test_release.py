@@ -132,9 +132,9 @@ class ReleaseTests(unittest.TestCase):
             target = directory / "t2v.jsonl"
             cli("prepare_video_manifest.py", "--prompt", "A boat on a lake.",
                 "--seed", "43", "--output", str(target))
-            row = json.loads(target.read_text())
-            self.assertEqual(row, dict(prompt="A boat on a lake.", seed=43,
-                                       relative_output="sample-0.mp4"))
+            rows = [json.loads(line) for line in target.read_text().splitlines()]
+            self.assertEqual(rows, [dict(prompt="A boat on a lake.", seed=43 + i,
+                                         relative_output=f"sample-{i}.mp4") for i in range(2)])
             with self.assertRaises(subprocess.CalledProcessError):
                 cli("prepare_video_manifest.py", "--prompt", "Do not overwrite.",
                     "--output", str(target))
@@ -144,10 +144,13 @@ class ReleaseTests(unittest.TestCase):
             output = directory / "i2v.jsonl"
             cli("prepare_video_manifest.py", "--prompt", "The subject moves.",
                 "--reference-image", str(reference), "--output", str(output))
-            row = json.loads(output.read_text())
-            self.assertEqual(row["reference_image"], str(reference.resolve()))
-            self.assertEqual(row["reference_image_sha256"],
-                             hashlib.sha256(reference.read_bytes()).hexdigest())
+            rows = [json.loads(line) for line in output.read_text().splitlines()]
+            self.assertEqual([r["seed"] for r in rows], [42, 43])
+            self.assertEqual([r["relative_output"] for r in rows], ["sample-0.mp4", "sample-1.mp4"])
+            for row in rows:
+                self.assertEqual(row["reference_image"], str(reference.resolve()))
+                self.assertEqual(row["reference_image_sha256"],
+                                 hashlib.sha256(reference.read_bytes()).hexdigest())
 
     def test_default_parameter_values(self):
         image_values = {

@@ -145,7 +145,7 @@ def main():
     prepare.add_argument("--metadata-jsonl", required=True)
     prepare.add_argument("--output-prompts", required=True)
     prepare.add_argument("--output-map", required=True)
-    prepare.add_argument("--samples-per-prompt", type=int, default=4)
+    prepare.add_argument("--samples-per-prompt", type=int, default=6)
     prepare.add_argument("--limit-prompts", type=int, default=0)
     prepare.set_defaults(func=prepare_prompts)
 
