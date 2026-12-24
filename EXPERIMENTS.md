@@ -111,6 +111,8 @@ held-out prompts in `B`. Use `--split B` for a held-out-only run. The
 `--semantic6` preset uses CFG 6 and applies SFG to prompt tokens for the
 first 7 of 25 steps.
 
+We recommend NVIDIA H200 GPUs to match the hardware used in the original Semantic-6 experiments.
+
 ```bash
 python evaluation/video_manifest.py VBench/vbench/VBench_full_info.json --split AB > video.jsonl
 torchrun --standalone --nproc_per_node=8 run_video.py --semantic6 \
